@@ -55,6 +55,14 @@ if(BUILD_APP)
   add_dependencies(qml_tests ${PROJECT_NAME}) # make sure the Qt runtime deploy has run
   add_test(NAME qml_tests COMMAND qml_tests)
 
+  # With a static Qt (vcpkg on Linux) the plugin for running without a screen must be linked in.
+  if(NOT QT6_IS_SHARED_LIBS_BUILD)
+    foreach(t viewmodel_tests qml_tests)
+      qt_import_plugins(${t} INCLUDE Qt6::QOffscreenIntegrationPlugin)
+    endforeach()
+    qt_import_qml_plugins(qml_tests) # QtTest, which only the test files import
+  endif()
+
   # On Windows, QtTest logs to OutputDebugString (invisible) unless a console is attached, which it
   # isn't under ctest or CI. Force normal output so failures show up in --output-on-failure / CI logs.
   set_tests_properties(viewmodel_tests qml_tests PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")

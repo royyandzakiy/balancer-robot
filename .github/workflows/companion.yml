@@ -40,6 +40,26 @@ jobs:
         with:
           arch: x64
 
+      # The MSVC STL on this image needs Clang 22+, and the image ships an older one.
+      # Drop this step once the image has Clang 22.
+      - name: Install LLVM
+        shell: pwsh
+        env:
+          LLVM_VERSION: 22.1.8
+          LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:RUNNER_TEMP\llvm.exe"
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe"
+          curl.exe -fsSL --retry 3 -o $exe $url
+          if ($LASTEXITCODE -ne 0) { throw "LLVM download failed" }
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:LLVM_SHA256) { throw "LLVM checksum mismatch" }
+          $p = Start-Process $exe -ArgumentList '/S', '/D=C:\llvm' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "LLVM installer exit code $($p.ExitCode)" }
+          & C:\llvm\bin\clang-cl.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "clang-cl does not run" }
+          "C:\llvm\bin" >> $env:GITHUB_PATH
+
       # After msvc-dev-cmd, which may point VCPKG_ROOT at Visual Studio's bundled vcpkg.
       # On D:, because C: is almost full and building Qt needs more room than it has.
       - name: Set up vcpkg

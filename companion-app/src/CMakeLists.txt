@@ -41,6 +41,10 @@ target_link_libraries(${PROJECT_NAME}
 if(ENABLE_SPIX)
     target_link_libraries(${PROJECT_NAME} PRIVATE Spix::QtQuick)
     target_compile_definitions(${PROJECT_NAME} PRIVATE APP_ENABLE_SPIX)
+    # With a static Qt (vcpkg on Linux) the plugin for running without a screen must be linked in.
+    if(NOT QT6_IS_SHARED_LIBS_BUILD)
+        qt_import_plugins(${PROJECT_NAME} INCLUDE Qt6::QOffscreenIntegrationPlugin)
+    endif()
 endif()
 
 # ---- Cross-Cutting Configuration --------------------------------------------
