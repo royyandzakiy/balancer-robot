@@ -31,7 +31,7 @@ jobs:
         # clang-cl-e2e = Debug + ENABLE_SPIX: also runs the Spix E2E test (test/e2e/). Never packaged.
         preset: [clang-cl-debug, clang-cl-release, clang-cl-e2e]
     env:
-      # vcpkg's binary cache. The first run builds Qt from source (~1h+); later runs restore it.
+      # vcpkg's binary cache. The first run builds Qt from source (hours); later runs restore it.
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
     steps:
       - uses: actions/checkout@v4
@@ -41,28 +41,54 @@ jobs:
           arch: x64
 
       # After msvc-dev-cmd, which may point VCPKG_ROOT at Visual Studio's bundled vcpkg.
+      # On D:, because C: is almost full and building Qt needs more room than it has.
       - name: Set up vcpkg
         shell: bash
         run: |
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
-          if [ ! -d "$HOME/vcpkg" ]; then
-            git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
-            "$HOME/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          if [ ! -d "D:/vcpkg" ]; then
+            git clone https://github.com/microsoft/vcpkg.git "D:/vcpkg"
+            "D:/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           fi
-          echo "VCPKG_ROOT=$HOME/vcpkg" >> "$GITHUB_ENV"
+          echo "VCPKG_ROOT=D:/vcpkg" >> "$GITHUB_ENV"
 
-      - name: Cache vcpkg binaries
-        uses: actions/cache@v4
+      # Restore and save apart, so that the finished packages are kept even when a later step fails.
+      # The run's id is in the key because a saved cache can't be changed.
+      - name: Restore vcpkg binaries
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/.vcpkg-cache
-          key: vcpkg-windows-${{ hashFiles('companion-app/vcpkg.json') }}
-          restore-keys: vcpkg-windows-
+          key: vcpkg-windows-${{ matrix.preset }}-${{ hashFiles('companion-app/vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-windows-${{ matrix.preset }}-${{ hashFiles('companion-app/vcpkg.json') }}-
+            vcpkg-windows-
+
+      - name: Count the restored packages
+        shell: bash
+        run: echo "RESTORED=$(find "$VCPKG_DEFAULT_BINARY_CACHE" -type f | wc -l)" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/cmake-build-test
         with:
           preset: ${{ matrix.preset }}
           working-directory: ${{ env.APP_DIR }}
-          cmake-args: -D BUILD_TESTING=ON -D PKG_MANAGER=vcpkg -D "VCPKG_ROOT_PATH=${{ env.VCPKG_ROOT }}"
+          cmake-args: -D BUILD_TESTING=ON -D PKG_MANAGER=vcpkg -D "VCPKG_ROOT_PATH=${{ env.VCPKG_ROOT }}" -D VCPKG_INSTALL_OPTIONS=--clean-after-build
+
+      - name: Check for newly built packages
+        id: built
+        if: always()
+        shell: bash
+        run: |
+          now=$(find "$VCPKG_DEFAULT_BINARY_CACHE" -type f | wc -l)
+          echo "restored ${RESTORED:-0}, now $now"
+          if [ "$now" -gt "${RESTORED:-0}" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save vcpkg binaries
+        if: always() && steps.built.outputs.new == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.vcpkg-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: QML lint + format check
         shell: bash
@@ -106,24 +132,53 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Building Qt needs more room than the machine has left. Nothing here uses these.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
       # The same script WSL2 uses: pinned clang, Qt build deps, vcpkg in ~/vcpkg (exports VCPKG_ROOT).
       - name: Set up toolchain
         run: |
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
           bash ${{ env.APP_DIR }}/scripts/setup-ubuntu.sh
 
-      - name: Cache vcpkg binaries
-        uses: actions/cache@v4
+      - name: Restore vcpkg binaries
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/.vcpkg-cache
-          key: vcpkg-linux-${{ hashFiles('companion-app/vcpkg.json') }}
-          restore-keys: vcpkg-linux-
+          key: vcpkg-linux-${{ matrix.preset }}-${{ hashFiles('companion-app/vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-linux-${{ matrix.preset }}-${{ hashFiles('companion-app/vcpkg.json') }}-
+            vcpkg-linux-
+
+      - name: Count the restored packages
+        shell: bash
+        run: echo "RESTORED=$(find "$VCPKG_DEFAULT_BINARY_CACHE" -type f | wc -l)" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/cmake-build-test
         with:
           preset: ${{ matrix.preset }}
           working-directory: ${{ env.APP_DIR }}
-          cmake-args: -D BUILD_TESTING=ON -D PKG_MANAGER=vcpkg -D "VCPKG_ROOT_PATH=${{ env.VCPKG_ROOT }}"
+          cmake-args: -D BUILD_TESTING=ON -D PKG_MANAGER=vcpkg -D "VCPKG_ROOT_PATH=${{ env.VCPKG_ROOT }}" -D VCPKG_INSTALL_OPTIONS=--clean-after-build
+
+      - name: Check for newly built packages
+        id: built
+        if: always()
+        shell: bash
+        run: |
+          now=$(find "$VCPKG_DEFAULT_BINARY_CACHE" -type f | wc -l)
+          echo "restored ${RESTORED:-0}, now $now"
+          if [ "$now" -gt "${RESTORED:-0}" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save vcpkg binaries
+        if: always() && steps.built.outputs.new == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.vcpkg-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Upload test results
         if: failure()
