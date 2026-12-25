@@ -1,0 +1,102 @@
+config BALANCER
+	bool "Balancer robot library"
+	depends on CPP
+	depends on SENSOR
+	select SMF
+	select ZCBOR
+	help
+	  Control loop, supervisor, telemetry, commands, shell and BLE service.
+	  The app calls balancer_start() once from main(). Needs C++23 and a
+	  full standard library (CONFIG_STD_CPP2B, CONFIG_REQUIRES_FULL_LIBCPP).
+
+if BALANCER
+
+config BALANCER_SHELL
+	bool "Shell commands (robot, sim)"
+	default y if SHELL
+
+config BALANCER_BLE
+	bool "BLE robot service (commands, responses, telemetry)"
+	default y if BT_PERIPHERAL
+
+config BALANCER_SETTINGS
+	bool "Persist parameters with the settings subsystem"
+	default y if SETTINGS
+
+config BALANCER_CONTROL_PRIORITY
+	int "Control loop thread priority"
+	default -12
+	help
+	  Cooperative by default, so nothing but ISRs and higher cooperative threads can
+	  delay a control step once it starts.
+
+config BALANCER_CONTROL_STACK_SIZE
+	int "Control loop thread stack size"
+	default 4096
+
+config BALANCER_CONTROL_PERIOD_US
+	int "Control period when the IMU has no data-ready trigger [us]"
+	default 2000
+	help
+	  With a data-ready trigger the IMU's output data rate paces the loop and this is
+	  only used as the expected period for timing statistics.
+
+config BALANCER_CALIBRATION_SAMPLES
+	int "Gyro bias calibration samples at boot"
+	default 250
+	help
+	  The robot must be still while these are taken (0.5 s at 500 Hz).
+
+config BALANCER_SUPERVISOR_PRIORITY
+	int "Supervisor thread priority"
+	default 5
+
+config BALANCER_SUPERVISOR_STACK_SIZE
+	int "Supervisor thread stack size"
+	default 2048
+
+config BALANCER_SUPERVISOR_PERIOD_MS
+	int "Supervisor period [ms]"
+	default 20
+
+config BALANCER_SETPOINT_TIMEOUT_MS
+	int "Setpoint timeout [ms]"
+	default 500
+	help
+	  A setpoint source that stops refreshing for this long is replaced by zero
+	  (stand still), so a lost link never leaves the robot driving.
+
+config BALANCER_ARM_SETTLE_MS
+	int "Time upright before an armed robot starts balancing [ms]"
+	default 100
+
+config BALANCER_TELEMETRY_PRIORITY
+	int "Telemetry thread priority"
+	default 10
+
+config BALANCER_TELEMETRY_STACK_SIZE
+	int "Telemetry thread stack size"
+	default 2048
+
+config BALANCER_TELEMETRY_PERIOD_MS
+	int "Telemetry drain period [ms]"
+	default 20
+
+config BALANCER_TELEMETRY_RING_SIZE
+	int "Telemetry ring size (power of two)"
+	default 256
+	help
+	  Control samples waiting for the telemetry thread. Must hold more than one
+	  telemetry period of control steps.
+
+config BALANCER_TELEMETRY_DECIMATION
+	int "Default telemetry decimation"
+	default 10
+	help
+	  Every Nth control sample is sent: 10 at 500 Hz gives 50 Hz.
+
+module = BALANCER
+module-str = balancer
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # BALANCER

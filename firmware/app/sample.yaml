@@ -1,0 +1,24 @@
+sample:
+  name: Balancer robot firmware
+  description: Two-wheel balancing robot, simulated plant on native_sim, ESP32-S3 hardware
+common:
+  tags: balancer
+tests:
+  balancer.app.build:
+    build_only: true
+    platform_allow:
+      - native_sim
+      - esp32s3_devkitc/esp32s3/procpu
+    integration_platforms:
+      - native_sim
+  # The real app on native_sim, driven over its shell by test/pytest (twister's pytest harness)
+  balancer.app.system:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    harness: pytest
+    harness_config:
+      pytest_root:
+        - "../test/pytest"
+    timeout: 180

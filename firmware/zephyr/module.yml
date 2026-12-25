@@ -1,0 +1,9 @@
+# firmware/ is a Zephyr module, like zephyr's example-application: the app (app/) and the tests
+# (test/ztest/) add it through ZEPHYR_EXTRA_MODULES, no west manifest needed. It brings the robot
+# library (src/), the out-of-tree drivers (drivers/) and their bindings (dts/bindings/).
+name: balancer
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig
+  settings:
+    dts_root: .

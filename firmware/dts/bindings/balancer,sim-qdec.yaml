@@ -1,0 +1,19 @@
+description: |
+  Wheel encoder of a balancer,sim-plant. Sensor API, SENSOR_CHAN_ROTATION in degrees, accumulated
+  (the app unwraps it like a real quadrature decoder's reading).
+
+compatible: "balancer,sim-qdec"
+
+include: sensor-device.yaml
+
+properties:
+  plant:
+    type: phandle
+    required: true
+    description: The balancer,sim-plant node.
+
+  side:
+    type: int
+    required: true
+    enum: [0, 1]
+    description: 0 = left wheel, 1 = right wheel.

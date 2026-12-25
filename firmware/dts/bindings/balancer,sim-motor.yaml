@@ -1,0 +1,15 @@
+description: One wheel motor of a balancer,sim-plant (motor driver class, include/balancer/drivers/motor.h).
+
+compatible: "balancer,sim-motor"
+
+properties:
+  plant:
+    type: phandle
+    required: true
+    description: The balancer,sim-plant node.
+
+  side:
+    type: int
+    required: true
+    enum: [0, 1]
+    description: 0 = left wheel, 1 = right wheel.

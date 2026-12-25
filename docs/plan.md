@@ -57,8 +57,8 @@ Done as listed, with these deviations from the draft below:
 - qmlformat is not a pre-commit hook (needs the vcpkg Qt on PATH); the companion workflow's `qml-format-check`
   target covers it.
 - Every tracked C/C++ file was reformatted once with the root `.clang-format`.
-- `firmware/app/` (copy of the emul-shell-gpio sample) is the start of the balancer app, so the Zephyr app lives in
-  `firmware/app/`, not directly in `firmware/` as §5 shows; read §5's `firmware/` tree as `firmware/app/`.
+- The Zephyr app lives in `firmware/app/`, and `firmware/` itself is a Zephyr module (zephyr's example-application
+  layout). §5 shows the result.
 
 ### 2.2 Devcontainer (firmware, must work)
 
@@ -181,7 +181,7 @@ Shared: `concurrency` cancel-in-progress per ref; a `protocol/**` change runs bo
   or contains an SDK beyond the image tag.
 - In-repo drivers, devicetree bindings and Kconfig work without a manifest: `firmware/zephyr/module.yml`, and the
   app adds itself before `find_package`: `list(APPEND ZEPHYR_EXTRA_MODULES ${CMAKE_CURRENT_SOURCE_DIR})`.
-- Zephyr modules come from the image's workspace (`hal_espressif`, `nanopb`, `mcuboot`). Nothing vendored.
+- Zephyr modules come from the image's workspace (`hal_espressif`, `zcbor`, `mcuboot`). Nothing vendored.
 - Dropped from the nRF5340 experiments: TF-M, NCS DFU sample, AEM. Kept: MCUboot + MCUmgr SMP (supported on ESP32), SMF.
 
 ### C++ conventions (shared with the companion), C++23 everywhere
@@ -189,7 +189,7 @@ Shared: `concurrency` cancel-in-progress per ref; a `protocol/**` change runs bo
 - C++23 in all three builds: Zephyr (`CONFIG_STD_CPP2B` / `CONFIG_STD_CPP23` if 4.4 offers it, libstdc++ via
   `CONFIG_GLIBCXX_LIBCPP`), firmware host tests and companion (`CMAKE_CXX_STANDARD 23`).
 - Concepts + composition over virtual functions.
-- `std::expected<T, std::error_code>` with the `REGISTER_ERROR_DOMAIN` pattern.
+- `std::expected<T, std::error_code>`, with one `std::error_category` for the firmware.
 - `m_` members, `kConstants`, snake_case functions, PascalCase types, `// file.hpp — purpose` header line.
 - `docs/adr/` and `docs/rfc/` at the repo root for decisions.
 
@@ -197,7 +197,8 @@ Shared: `concurrency` cancel-in-progress per ref; a `protocol/**` change runs bo
 
 - No exceptions, no RTTI (`CONFIG_CPP_EXCEPTIONS=n`, `CONFIG_CPP_RTTI=n`). `std::expected` does not need them.
 - No heap after init, no `std::function`, no spdlog/fmt. Zephyr `LOG_*` outside the real-time path only.
-- `float` only in control code (ESP32 FPU is single precision; `double` is software), `-fsingle-precision-constant`.
+- `float` only in control code (ESP32 FPU is single precision; `double` is software). The library builds with
+  `-Wdouble-promotion`; not `-fsingle-precision-constant`, which also rewrites the `double` math in Zephyr's headers.
 
 ### Most native Zephyr
 
@@ -213,8 +214,8 @@ devicetree + bindings, Kconfig, SMF, zbus, settings + NVS, shell, task watchdog,
 
 - gtest for the host build via CMake `FetchContent` (no vcpkg in the Zephyr container).
 - `firmware/src/core/CMakeLists.txt` defines a plain library target used by both entries.
-- `protocol/robot.proto` is referenced as `${CMAKE_CURRENT_SOURCE_DIR}/../protocol` by firmware (nanopb) and
-  companion (QtProtobuf, vcpkg `qtgrpc`). Protocol version field checked on connect.
+- The wire format is documented in `protocol/README.md`; the firmware's `src/core/protocol/` and
+  `tools/balancer_protocol.py` implement it and check the same golden telemetry frame. Version checked on `Hello`.
 
 ## 5. Repo layout
 
@@ -223,48 +224,44 @@ balancer-robot/
 ├─ .devcontainer/firmware/  .devcontainer/firmware-macos/
 ├─ .github/actions/cmake-build-test/  .github/workflows/{firmware,companion,samples}.yml
 ├─ .clang-format .clang-tidy .clangd .cmake-format.yaml .editorconfig .gitattributes .gitignore .pre-commit-config.yaml
-├─ README.md                # which window / tool for what, quick commands
-├─ docs/  plan.md  adr/  rfc/
-├─ protocol/robot.proto     # wire format, single source of truth
-├─ tools/                   # python BLE client (bleak), live plotter, tuning / sysid scripts
+├─ README.md  NOTES.md      # which window / tool for what, quick commands
+├─ docs/plan.md
+├─ protocol/README.md       # BLE wire format: GATT, CBOR commands, telemetry frame
+├─ tools/                   # balancer_protocol.py, robot_client.py (bleak), test_protocol.py
 │
-├─ firmware/
-│  ├─ CMakeLists.txt  Kconfig  prj.conf  sample.yaml  version.txt  CHANGELOG.md
-│  ├─ CMakePresets.json  CMakeUserPresets.json.example   # host unit tests only
-│  ├─ .clangd  .clang-tidy  .vscode/                     # firmware-specific overrides
-│  ├─ zephyr/module.yml
-│  ├─ boards/               # native_sim_native.overlay/.conf, esp32s3_devkitc_esp32s3_procpu.overlay/.conf
-│  ├─ conf/                 # debug.conf, sim.conf, ...
-│  ├─ cmake/                # compiler, sanitizers, coverage, configure_target, clangd (host build)
+├─ firmware/                # a Zephyr module (zephyr/module.yml), example-application layout
+│  ├─ CMakeLists.txt  CMakePresets.json  project_options.cmake  cmake/   # host GTest build of src/core only
+│  ├─ zephyr/               # module.yml, module CMakeLists.txt, Kconfig
+│  ├─ .clangd  .clang-tidy  .vscode/
+│  ├─ app/                  # the firmware: main.cpp, prj.conf, boards/, VERSION, sample.yaml (twister)
+│  ├─ include/balancer/     # balancer.h (balancer_start), drivers/motor.h, drivers/sim_plant.h
+│  ├─ dts/bindings/         # balancer,sim-plant / sim-motor / sim-qdec / hbridge-motor
+│  ├─ drivers/              # sim_plant/ (native_sim robot), motor/hbridge_motor.c
 │  ├─ src/
 │  │  ├─ core/              # pure C++23, NO Zephyr includes, host-buildable
-│  │  │  ├─ common/         # units, math, seqlock, spsc_ring, static containers, errors
-│  │  │  ├─ estimation/     # concepts.hpp, complementary, kalman, madgwick, estimator_set.hpp
-│  │  │  ├─ control/        # concepts.hpp, pid, cascade_pid, lqr, (mpc later), controller_set.hpp
-│  │  │  ├─ plant/          # wheeled inverted pendulum model (sim + LQR design)
-│  │  │  ├─ motion/         # odometry, trajectory, go_to_pose (outer loop)
-│  │  │  ├─ params/         # typed, versioned parameter table
-│  │  │  └─ protocol/       # telemetry frame layout, encode/decode helpers
-│  │  ├─ main.cpp           # wiring only
-│  │  ├─ rt/                # control loop thread, timing, jitter / WCET stats
-│  │  ├─ sensing/           # IMU through sensor API (RTIO stream)
-│  │  ├─ actuation/drive/   # 2 DC motors (PWM/MCPWM) + encoders (QDEC)
-│  │  ├─ actuation/actuator/# auxiliary actuator, empty stub behind a concept
-│  │  ├─ comms/ble/         # robot GATT service, gamepad central (HID over GATT), SMP
-│  │  ├─ telemetry/         # stream selection, decimation, batching, burst capture
-│  │  ├─ supervisor/        # SMF: modes, arming, safety, battery, watchdog
+│  │  │  ├─ common/         # math, errors (std::error_code domains), seqlock, spsc_ring
+│  │  │  ├─ estimation/     # concepts.hpp, complementary.hpp, estimator_set.hpp
+│  │  │  ├─ control/        # concepts, pid, pitch_pid, cascade_pid, mixer, controller_set, control_core
+│  │  │  ├─ plant/          # wip_model.hpp: wheeled inverted pendulum + motors + IMU noise
+│  │  │  ├─ params/         # params.hpp: Params + id/name/bounds table
+│  │  │  └─ protocol/       # messages.hpp (ids, enums), telemetry.hpp (frame codec)
+│  │  ├─ robot.cpp          # balancer_start(): startup order, shared state
+│  │  ├─ rt/                # control loop thread, shared.hpp (seqlocks, ring, atomics)
+│  │  ├─ sensing/           # imu (sensor API, data-ready trigger), wheels (qdec, optional)
+│  │  ├─ actuation/         # drive (motor driver class), actuator.hpp (empty stub behind a concept)
+│  │  ├─ supervisor/        # SMF states, arming, faults, setpoint arbitration + timeout
+│  │  ├─ commands/          # one API for shell, BLE and later the gamepad
+│  │  ├─ comms/             # codec (zcbor), ble_gatt.c (GATT table, in C), ble_bridge.cpp
+│  │  ├─ telemetry/         # drain ring, decimate, batch into frames
 │  │  ├─ settings/          # params persistence (settings + NVS)
-│  │  └─ shell/             # robot param/arm/mode/push/... commands
-│  ├─ drivers/  dts/bindings/   # sim plant emulator (IMU emul + sim motor), other OOT drivers
+│  │  └─ shell/             # robot ..., sim ...
 │  ├─ test/
-│  │  ├─ unit/              # gtest, host CMake build of src/core/
-│  │  ├─ ztest/             # native_sim suites (testcase.yaml each)
-│  │  └─ pytest/            # twister pytest harness, system tests over shell
+│  │  ├─ unit/              # GTest, host build of src/core (closed loop on the plant model)
+│  │  ├─ ztest/robot/       # native_sim: closed loop through Zephyr, CBOR codec
+│  │  └─ pytest/            # twister pytest harness: system tests over the app's shell
 │  └─ samples/              # emul-shell-gpio, renode-test (template references)
 │
-└─ companion-app/           # as generated: CMakeLists, CMakePresets, cmake/, src/core, src/viewmodels, qml/, test/ (gtest, QtTest, Qt Quick Test, Spix e2e), vcpkg.json
-   ├─ .clangd  .clang-tidy  .vscode/  .qmlformat.ini           # companion-specific overrides
-   └─ (no .git, .github, .editorconfig, .clang-format, .pre-commit-config.yaml: moved to root)
+└─ companion-app/           # Qt/QML app (separate plan)
 ```
 
 Rules:
@@ -351,16 +348,19 @@ Always on:
 
 | Service | Characteristic | Props | Payload |
 |---|---|---|---|
-| Robot | `command` | write w/o resp | setpoint, mode, go_to_pose, arm/disarm (protobuf) |
-| Robot | `params` | read/write | param get/set by id, schema version (protobuf) |
-| Robot | `telemetry` | notify | packed binary frames, several samples per notification |
-| Robot | `status` | read/notify | mode, faults, battery, loop stats |
-| SMP | — | — | MCUmgr OTA |
+| Robot | `command` | write, write w/o resp | CBOR request `[id, args...]`: arm, mode, drive, params, status |
+| Robot | `response` | notify | CBOR `[id, status, results...]` |
+| Robot | `telemetry` | notify | packed binary frames, up to 6 samples per notification |
+| SMP | — | — | MCUmgr OTA (phase 10) |
+
+Built as specified in `protocol/README.md` (phase 4).
 
 ### Encoding
 
-- Commands/params: protobuf via nanopb (Zephyr module). The QML app uses QtProtobuf on the same `robot.proto`.
-- Telemetry: fixed little-endian frame `{version, seq, timestamp, stream_mask, samples[]}`, no codec cost.
+- Commands/params: **CBOR** with zcbor. Decided in phase 4 instead of protobuf/nanopb: the Zephyr image has no
+  `protoc`, and CBOR is native on all three sides (zcbor in Zephyr, `QCborValue` in QtCore, `cbor2` in Python)
+  with no code generation.
+- Telemetry: fixed little-endian frame `{version, count, seq, samples[]}`, no codec cost.
 - Telemetry streams selectable with per-stream decimation. Full loop rate does not fit BLE, so **burst capture**
   records to RAM at full rate and uploads afterwards (for tuning and system identification).
 
@@ -388,9 +388,14 @@ SMF hierarchy: `Boot → Calibrating → Idle → Armed → Balancing → Fault`
 ## 10. Simulation (native_sim first)
 
 - `src/core/plant/`: wheeled inverted pendulum model (nonlinear, RK4), parameters from the real robot later.
-- Emulated IMU driver (Zephyr emul API, custom binding) reads from the plant.
-- Sim drive backend pushes motor commands into the plant torque.
-- Shell hooks in sim: `sim push <N>`, `sim tilt <deg>`, `sim noise <...>`.
+- `balancer,sim-plant` driver: a timer steps the plant at 4x the IMU rate; the node is the IMU (sensor API with a
+  data-ready trigger), `balancer,sim-motor` / `balancer,sim-qdec` drive and read its wheels. The app sees the same
+  devicetree aliases as on hardware (`imu0`, `motor-left/right`, `qdec-left/right`).
+- Shell hooks in sim: `sim state`, `sim push <N s>`, `sim reset [pitch deg]`.
+- native_sim runs code in zero simulated time, so the loop's exec-time stats read 0 there; they only mean something
+  on hardware.
+- Settings use the flash simulator's `flash.bin` in the working directory, which fails on the Windows bind mount
+  (the devcontainer workspace): settings then warn and use defaults. Run from `/tmp` or pass `--flash_in_ram`.
 - Result: the same `src/` (core + Zephyr glue) closes the loop on the PC.
 - Needs Linux: WSL2 or devcontainer. BLE in sim via BabbleSim, later.
 
@@ -398,11 +403,12 @@ SMF hierarchy: `Boot → Calibrating → Idle → Armed → Balancing → Fault`
 
 | Level | Tool | Target | Examples |
 |---|---|---|---|
-| Unit | gtest | host CMake build of `src/core/` | PID anti-windup, LQR stabilises linear plant, seqlock, frame encode |
-| Integration | ztest | native_sim | params apply at boundary, supervisor transitions, closed loop recovers from 5° step |
-| System | pytest (twister harness) | native_sim, later hardware | `sim push 0.3` keeps upright, telemetry seq continuous, failsafe on timeout |
+| Unit | GTest (43) | host CMake build of `src/core/` | PID anti-windup, plant physics, closed loop recovers from tilt and push and tracks velocity, seqlock/ring across two threads, golden telemetry frame |
+| Integration | ztest (14) | native_sim | balances through the Zephyr stack, push recovery, setpoint timeout, tilt fault, armed waits for upright, mode gating, controller switch rules, params apply next step, CBOR codec |
+| System | pytest (7) | native_sim (twister pytest harness), later hardware | the real app over its shell: boot/calibrate, push, drive + timeout, fault + disarm, params, controller rules, modes |
+| Contract | pytest (4) | host Python | tools decode/encode the same golden frame and CBOR bytes as the firmware tests |
 
-CI: host gtest + twister on native_sim, with a CI script and a thin pipeline.
+CI: `.github/workflows/firmware.yml` (host GTest plain + ASan/UBSan, twister in the CI image, tools).
 
 ## 12. Actuator stub
 
@@ -412,20 +418,24 @@ CI: host gtest + twister on native_sim, with a CI script and a thin pipeline.
 
 ## 13. Phases
 
+Status 2026-10-17: phases 0–5 are implemented and pass locally (43 GTest, 14 ztest, 7 pytest system, 4 tools
+tests; the app builds for native_sim and ESP32-S3). Not done yet: a real BLE connection (native_sim has no
+controller without `--bt-dev`), a CI run on GitHub, archiving the old repos, and hardware (phase 6).
+
 | # | Phase | Done when |
 |---|---|---|
 | 0 | Monorepo cleanup (§2.1–2.6): drop `companion-app/.git`, move samples, fix `apps/` paths, named devcontainers, unified style/pre-commit, presets, root workflows, `plan.md` into `docs/`, archive old repos | firmware devcontainer builds `native_sim` + ESP32-S3 hello world and flashes over usbipd; companion builds on Windows and in WSL2; all three workflows green |
 | 1 | `src/core/` skeleton: common, concepts, PID, complementary filter, plant model, gtest host build | gtest green, plant open-loop falls as expected |
 | 2 | native_sim closed loop: emul IMU, sim drive, control thread, supervisor | ztest: robot balances in sim |
 | 3 | Params + shell + settings | tune gains from shell, persisted across reboot |
-| 4 | BLE robot service + `protocol/robot.proto` (nanopb) + telemetry, python client in `tools/` | live plot from python, params over BLE |
+| 4 | BLE robot service + CBOR commands (`protocol/README.md`) + telemetry, python client in `tools/` | live plot from python, params over BLE |
 | 5 | pytest system tests + CI | twister + pytest green in CI |
 | 6 | ESP32 hardware bring-up: IMU, motors, encoders, timing measurement | real loop jitter/WCET numbers, balances on hardware |
 | 7 | Gamepad input (direct or via app) | drive with Xbox controller |
 | 8 | More controllers: cascade PID, LQR, runtime switch | switch controller from app while idle |
 | 9 | Odometry + go_to_pose, burst capture, sysid | robot drives to a commanded pose |
 | 10 | MCUboot + SMP OTA | update over BLE |
-| 11 | Companion app on `../protocol` (QtProtobuf), BLE, telemetry view, param editor; Spix E2E on Windows + Linux (separate plan section later) | companion connects, shows telemetry, edits params; E2E green in CI |
+| 11 | Companion app on `protocol/README.md` (QCborValue), BLE, telemetry view, param editor; Spix E2E on Windows + Linux (separate plan section later) | companion connects, shows telemetry, edits params; E2E green in CI |
 
 ## 14. Open questions
 

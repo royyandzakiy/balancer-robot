@@ -1,0 +1,79 @@
+# .github/workflows/firmware.yml
+# firmware/: host GTest of src/core, then twister in the Zephyr CI image (same tag as the devcontainer):
+# app builds for native_sim + ESP32-S3, ztest and the pytest system tests on native_sim; and the
+# Python protocol tools (tools/), which check the same golden telemetry frame as the firmware.
+name: Firmware
+
+on:
+  push:
+    paths: ['firmware/**', '!firmware/samples/**', 'protocol/**', 'tools/**', '.github/**', '.clang-format', '.clang-tidy']
+  pull_request:
+    paths: ['firmware/**', '!firmware/samples/**', 'protocol/**', 'tools/**', '.github/**', '.clang-format', '.clang-tidy']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r tools/requirements.txt
+      - run: python -m pytest -q tools
+
+  host-unit:
+    name: host ${{ matrix.preset }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/royyandzakiy/zephyr-devcontainer-ci:z4.4.0-sdk1.0.1
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [gcc-linux-debug, gcc-linux-asan]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/cmake-build-test
+        with:
+          preset: ${{ matrix.preset }}
+          working-directory: firmware
+
+  twister:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/royyandzakiy/zephyr-devcontainer-ci:z4.4.0-sdk1.0.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # No west init needed: west finds its workspace through ZEPHYR_BASE, set by the image
+      - name: Build, ztest and pytest system tests
+        run: >-
+          west twister -T firmware/app -T firmware/test/ztest
+          -p native_sim -p esp32s3_devkitc/esp32s3/procpu --inline-logs
+
+      - name: Upload twister reports and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-twister
+          path: |
+            twister-out/twister.json
+            twister-out/twister_report.xml
+            twister-out/**/handler.log
+            twister-out/**/build.log
+            twister-out/**/twister_harness.log
+            twister-out/**/report.xml
+          if-no-files-found: warn

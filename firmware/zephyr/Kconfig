@@ -1,0 +1,6 @@
+menu "Balancer robot"
+
+rsource "../drivers/Kconfig"
+rsource "../src/Kconfig"
+
+endmenu

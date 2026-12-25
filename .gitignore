@@ -27,3 +27,6 @@ ANSWER.md
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# native_sim flash simulator file
+flash*.bin

@@ -1,0 +1,25 @@
+description: |
+  Simulated two-wheel balancing robot for native_sim. A timer steps the wheeled inverted pendulum
+  model (src/core/plant/wip_model.hpp); the node itself is the IMU (accel + gyro through the sensor
+  API, with a data-ready trigger at odr-hz). Wheels are driven and read through balancer,sim-motor
+  and balancer,sim-qdec nodes that point at this one.
+
+compatible: "balancer,sim-plant"
+
+include: sensor-device.yaml
+
+properties:
+  odr-hz:
+    type: int
+    default: 500
+    description: IMU output data rate, and so the control loop rate. The plant steps at 4x this.
+
+  noise-seed:
+    type: int
+    default: 1234567
+    description: Seed for the deterministic IMU noise.
+
+  initial-pitch-mdeg:
+    type: int
+    default: 0
+    description: Pitch at boot, in milli-degrees (positive leans forward).

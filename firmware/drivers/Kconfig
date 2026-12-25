@@ -1,0 +1,23 @@
+config BALANCER_SIM_PLANT
+	bool "Simulated balancer robot (IMU, wheel encoders, motors)"
+	default y
+	depends on DT_HAS_BALANCER_SIM_PLANT_ENABLED
+	depends on SENSOR
+	depends on CPP
+	help
+	  Wheeled inverted pendulum stepped by a timer, for native_sim. Provides the
+	  balancer,sim-plant (IMU), balancer,sim-qdec and balancer,sim-motor drivers.
+
+config BALANCER_SIM_CHILD_INIT_PRIORITY
+	int "Init priority of the simulated motors and encoders"
+	default 91
+	depends on BALANCER_SIM_PLANT
+	help
+	  After CONFIG_SENSOR_INIT_PRIORITY: they point at the plant device.
+
+config BALANCER_MOTOR_HBRIDGE
+	bool "DC motor on an H-bridge (TB6612FNG, DRV8833)"
+	default y
+	depends on DT_HAS_BALANCER_HBRIDGE_MOTOR_ENABLED
+	select PWM
+	select GPIO

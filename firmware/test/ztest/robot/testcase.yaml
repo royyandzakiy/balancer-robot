@@ -1,0 +1,9 @@
+common:
+  tags: balancer
+  platform_allow:
+    - native_sim
+  integration_platforms:
+    - native_sim
+  timeout: 120
+tests:
+  balancer.ztest.robot: {}

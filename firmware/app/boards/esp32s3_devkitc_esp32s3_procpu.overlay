@@ -1,26 +1,66 @@
-/* boards/esp32s3_devkitc_esp32s3_procpu.overlay */
+/* ESP32-S3 DevKitC: placeholder wiring until the hardware is fixed (plan phase 6).
+ *   IMU     LSM6DSO on i2c0 (board default pins, SDA GPIO1 / SCL GPIO2), address 0x6a
+ *   Motors  TB6612FNG: PWMA GPIO4 / PWMB GPIO5 on LEDC, AIN1/AIN2 GPIO6/7, BIN1/BIN2 GPIO15/16
+ *   Encoders not wired yet: no qdec aliases, the robot balances without odometry
+ * The LSM6DSO has no data-ready trigger configured here, so the loop runs on its own timer.
+ */
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+&i2c0 {
+    status = "okay";
+
+    imu: lsm6dso@6a {
+        compatible = "st,lsm6dso";
+        reg = <0x6a>;
+    };
+};
+
+&pinctrl {
+    ledc0_default: ledc0_default {
+        group1 {
+            pinmux = <LEDC_CH0_GPIO4>, <LEDC_CH1_GPIO5>;
+            output-enable;
+        };
+    };
+};
+
+&ledc0 {
+    pinctrl-0 = <&ledc0_default>;
+    pinctrl-names = "default";
+    status = "okay";
+    #address-cells = <1>;
+    #size-cells = <0>;
+
+    channel0@0 {
+        reg = <0x0>;
+        timer = <0>;
+    };
+
+    channel1@1 {
+        reg = <0x1>;
+        timer = <0>;
+    };
+};
 
 / {
-    /* Define physical GPIO nodes for ESP32-S3 */
-    leds {
-        compatible = "gpio-leds";
-        led0: led_0 {
-            gpios = <&gpio 14 GPIO_ACTIVE_HIGH>; /* External LED on GPIO14 */
-            label = "Status LED";
-        };
+    motor_left: motor-left {
+        compatible = "balancer,hbridge-motor";
+        pwms = <&ledc0 0 PWM_KHZ(20) PWM_POLARITY_NORMAL>;
+        in1-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+        in2-gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
     };
 
-    buttons {
-        compatible = "gpio-keys";
-        button0: button_0 {
-            gpios = <&gpio 0 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>; /* Onboard BOOT button (GPIO0) */
-            label = "Boot Button";
-        };
+    motor_right: motor-right {
+        compatible = "balancer,hbridge-motor";
+        pwms = <&ledc0 1 PWM_KHZ(20) PWM_POLARITY_NORMAL>;
+        in1-gpios = <&gpio0 15 GPIO_ACTIVE_HIGH>;
+        in2-gpios = <&gpio0 16 GPIO_ACTIVE_HIGH>;
+        invert;
     };
 
-    /* Point aliases to the defined nodes */
     aliases {
-        led0 = &led0;
-        sw0 = &button0;
+        imu0 = &imu;
+        motor-left = &motor_left;
+        motor-right = &motor_right;
     };
 };

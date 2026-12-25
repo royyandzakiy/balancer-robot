@@ -1,36 +1,41 @@
-/* native_sim has no real button or LED, so both run on the GPIO emulator. */
+/* native_sim: the whole robot is the simulated plant (drivers/sim_plant). The app and the tests
+ * see the same aliases a real board provides.
+ */
 / {
-    emul_gpio: gpio_emul {
-        compatible = "zephyr,gpio-emul";
-        status = "okay";
-        gpio-controller;
-        #gpio-cells = <2>;
-        ngpios = <32>;
-        interrupt-controller;
-        #interrupt-cells = <2>;
-        rising-edge;
-        falling-edge;
-        high-level;
-        low-level;
+    sim_plant: sim-plant {
+        compatible = "balancer,sim-plant";
+        odr-hz = <500>;
     };
 
-    leds {
-        compatible = "gpio-leds";
-        test_led: led_0 {
-            gpios = <&emul_gpio 10 GPIO_ACTIVE_HIGH>;
-        };
+    motor_left: motor-left {
+        compatible = "balancer,sim-motor";
+        plant = <&sim_plant>;
+        side = <0>;
     };
 
-    buttons {
-        compatible = "gpio-keys";
-        test_button: btn_0 {
-            gpios = <&emul_gpio 11 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
-            zephyr,code = <0x01>;  /* KEY_0 */
-        };
+    motor_right: motor-right {
+        compatible = "balancer,sim-motor";
+        plant = <&sim_plant>;
+        side = <1>;
+    };
+
+    qdec_left: qdec-left {
+        compatible = "balancer,sim-qdec";
+        plant = <&sim_plant>;
+        side = <0>;
+    };
+
+    qdec_right: qdec-right {
+        compatible = "balancer,sim-qdec";
+        plant = <&sim_plant>;
+        side = <1>;
     };
 
     aliases {
-        led0 = &test_led;
-        sw0 = &test_button;
+        imu0 = &sim_plant;
+        motor-left = &motor_left;
+        motor-right = &motor_right;
+        qdec-left = &qdec_left;
+        qdec-right = &qdec_right;
     };
 };

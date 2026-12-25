@@ -1,0 +1,61 @@
+{
+	"version": 4,
+	"cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+	"configurePresets": [
+		{
+			"name": "base",
+			"hidden": true,
+			"generator": "Ninja",
+			"binaryDir": "${sourceDir}/build-host/${presetName}",
+			"cacheVariables": { "BUILD_TESTING": "ON", "CMAKE_BUILD_TYPE": "Debug" }
+		},
+		{
+			"name": "linux-base",
+			"hidden": true,
+			"inherits": "base",
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+		},
+		{
+			"name": "gcc-linux-debug",
+			"displayName": "GCC Debug (works in the Zephyr devcontainer)",
+			"inherits": "linux-base",
+			"cacheVariables": { "CMAKE_CXX_COMPILER": "g++" }
+		},
+		{
+			"name": "gcc-linux-asan",
+			"displayName": "GCC Debug + ASan/UBSan",
+			"inherits": "linux-base",
+			"cacheVariables": { "CMAKE_CXX_COMPILER": "g++", "ENABLE_SANITIZERS": "ON" }
+		},
+		{
+			"name": "clang-linux-debug",
+			"displayName": "Clang Debug",
+			"inherits": "linux-base",
+			"cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" }
+		},
+		{
+			"name": "clang-cl-debug",
+			"displayName": "Clang-CL Debug (Developer PowerShell for VS)",
+			"inherits": "base",
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+			"cacheVariables": { "CMAKE_CXX_COMPILER": "clang-cl" }
+		}
+	],
+	"buildPresets": [
+		{ "name": "gcc-linux-debug", "configurePreset": "gcc-linux-debug" },
+		{ "name": "gcc-linux-asan", "configurePreset": "gcc-linux-asan" },
+		{ "name": "clang-linux-debug", "configurePreset": "clang-linux-debug" },
+		{ "name": "clang-cl-debug", "configurePreset": "clang-cl-debug" }
+	],
+	"testPresets": [
+		{
+			"name": "base-test",
+			"hidden": true,
+			"output": { "outputOnFailure": true }
+		},
+		{ "name": "test-gcc-linux-debug", "inherits": "base-test", "configurePreset": "gcc-linux-debug" },
+		{ "name": "test-gcc-linux-asan", "inherits": "base-test", "configurePreset": "gcc-linux-asan" },
+		{ "name": "test-clang-linux-debug", "inherits": "base-test", "configurePreset": "clang-linux-debug" },
+		{ "name": "test-clang-cl-debug", "inherits": "base-test", "configurePreset": "clang-cl-debug" }
+	]
+}

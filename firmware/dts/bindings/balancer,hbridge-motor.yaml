@@ -1,0 +1,25 @@
+description: |
+  DC motor on one channel of a TB6612FNG / DRV8833 style H-bridge: a PWM for speed and two direction
+  inputs (motor driver class, include/balancer/drivers/motor.h).
+
+compatible: "balancer,hbridge-motor"
+
+properties:
+  pwms:
+    type: phandle-array
+    required: true
+    description: Speed PWM (PWMx on TB6612FNG).
+
+  in1-gpios:
+    type: phandle-array
+    required: true
+    description: Direction input 1 (xIN1).
+
+  in2-gpios:
+    type: phandle-array
+    required: true
+    description: Direction input 2 (xIN2).
+
+  invert:
+    type: boolean
+    description: Swap the direction, for the motor mounted mirrored.
