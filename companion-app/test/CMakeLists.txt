@@ -66,6 +66,11 @@ if(BUILD_APP)
   # On Windows, QtTest logs to OutputDebugString (invisible) unless a console is attached, which it
   # isn't under ctest or CI. Force normal output so failures show up in --output-on-failure / CI logs.
   set_tests_properties(viewmodel_tests qml_tests PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+  # Known leaks inside Qt; only the leak checker (Linux ASan builds) reads this.
+  set_property(
+    TEST qml_tests
+    APPEND
+    PROPERTY ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/sanitizers/lsan.supp")
 
   # ===========================================================================
   # E2E tests — Python drives the real app through Spix (ENABLE_SPIX=ON builds only).
