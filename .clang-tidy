@@ -1,0 +1,12 @@
+# Shared base. firmware/ and companion-app/ add their own on top (InheritParentConfig).
+Checks:
+  - 'bugprone-*'
+  - 'modernize-*'
+  - 'performance-*'
+  - 'cppcoreguidelines-*'
+  - '-cppcoreguidelines-pro-bounds-array-to-pointer-decay'
+  - '-modernize-use-trailing-return-type'
+  - '-cppcoreguidelines-avoid-magic-numbers'
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'src/.*|include/.*'
+FormatStyle: file
