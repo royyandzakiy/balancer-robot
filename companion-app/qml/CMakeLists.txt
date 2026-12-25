@@ -34,3 +34,9 @@ target_link_libraries(app_qml
         Qt6::Qml
         Qt6::Quick3D # ModelViewer.qml (QtQuick3D); qmlcachegen's compiled QML links against it
 )
+
+# vcpkg builds Qt as static libraries on Linux. The QML plugins must then be linked in: this scans
+# the .qml files here and passes the plugins on to every program that links the module.
+if(NOT QT6_IS_SHARED_LIBS_BUILD)
+    qt_import_qml_plugins(app_qml)
+endif()
